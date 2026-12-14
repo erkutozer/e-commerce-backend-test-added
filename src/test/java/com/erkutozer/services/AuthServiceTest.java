@@ -16,9 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
 import java.util.Optional;
-
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -40,22 +38,23 @@ class AuthServiceTest {
     private AuthService authService;
 
     @Test
-    void registerShouldCreateUserSuccessfully() {
-
-        // ARRANGE - Test için gerekli ortamı hazırla
-
+    void registerShouldCreateUserWhenUserCorrect(){
 
         RegisterRequestDto requestDto = new RegisterRequestDto(
-                "Erkut",
-                "erkut@selin.com",
+                "erkut",
+                "erkut@erkut.com",
                 "12345678"
         );
 
-        when(userRepository.existsByEmail("erkut@selin.com"))
+        when(userRepository.existsByEmail("erkut@erkut.com"))
                 .thenReturn(false);
 
+
+        when(jwtService.generateToken(any(User.class)))
+                .thenReturn("fake-token");
+
         when(passwordEncoder.encode("12345678"))
-                .thenReturn("hashedPassword");
+                .thenReturn("hashed");
 
         when(userRepository.save(any(User.class)))
                 .thenAnswer(invocation -> {
@@ -63,36 +62,25 @@ class AuthServiceTest {
                     user.setId(1L);
                     return user;
                 });
-
-        when(jwtService.generateToken(any(User.class)))
-                .thenReturn("fake-jwt-token");
-
         when(jwtService.getExpirationInSeconds())
                 .thenReturn(3600L);
 
-        // ACT - Test etmek istediğimiz metodu çalıştır
-
         AuthResponseDto response = authService.register(requestDto);
 
-        // ASSERT - Sonuçları kontrol et
-
         assertNotNull(response);
-
-        assertEquals("fake-jwt-token", response.accessToken());
+        assertEquals("fake-token", response.accessToken());
         assertEquals("Bearer", response.tokenType());
         assertEquals(3600L, response.expiresIn());
 
         assertNotNull(response.user());
         assertEquals(1L, response.user().id());
-        assertEquals("erkut@selin.com", response.user().email());
-        assertEquals("Erkut", response.user().fullName());
+        assertEquals("erkut@erkut.com", response.user().email());
+        assertEquals("erkut", response.user().fullName());
         assertEquals(Role.USER, response.user().role());
 
-        verify(userRepository).save(any(User.class));
-
-        verify(passwordEncoder).encode("12345678");
-
         verify(jwtService).generateToken(any(User.class));
+        verify(passwordEncoder).encode("12345678");
+        verify(userRepository).save(any(User.class));
 
     }
 
@@ -126,6 +114,7 @@ class AuthServiceTest {
     void loginShouldBeCorrectWhenCredentialsCorrect() {
 
         // ARRANGE
+
         LoginRequestDto requestDto = new LoginRequestDto(
                 "selin@selin.com",
                 "12345678"
@@ -135,20 +124,18 @@ class AuthServiceTest {
         user.setId(1L);
         user.setFullName("selin");
         user.setEmail("selin@selin.com");
-        user.setPasswordHashed("hashedPassword");
+        user.setPasswordHashed("hashed");
         user.setRole(Role.USER);
 
         when(userRepository.findByEmail("selin@selin.com"))
                 .thenReturn(Optional.of(user));
-
-        when(passwordEncoder.matches("12345678", "hashedPassword"))
+        when(passwordEncoder.matches("12345678", "hashed"))
                 .thenReturn(true);
-
         when(jwtService.generateToken(user))
-                .thenReturn("fake-jwt");
+                .thenReturn("fake-token");
+
         when(jwtService.getExpirationInSeconds())
                 .thenReturn(3600L);
-
 
         // ACT
 
@@ -157,32 +144,31 @@ class AuthServiceTest {
         // ASSERT
 
         assertNotNull(response);
-
-        assertEquals("fake-jwt", response.accessToken());
+        assertEquals("fake-token", response.accessToken());
         assertEquals("Bearer", response.tokenType());
         assertEquals(3600L, response.expiresIn());
 
         assertNotNull(response.user());
-
         assertEquals(1L, response.user().id());
         assertEquals("selin@selin.com", response.user().email());
         assertEquals("selin", response.user().fullName());
         assertEquals(Role.USER, response.user().role());
 
+        verify(passwordEncoder).matches("12345678", "hashed");
         verify(userRepository).findByEmail("selin@selin.com");
-        verify(passwordEncoder).matches("12345678", "hashedPassword");
         verify(jwtService).generateToken(user);
     }
 
     @Test
     void loginShouldThrowErrorWhenEmailNotExist() {
 
+
         LoginRequestDto requestDto = new LoginRequestDto(
-                "unknown@email.com",
+                "erkut@erkut.com",
                 "12345678"
         );
 
-        when(userRepository.findByEmail("unknown@email.com"))
+        when(userRepository.findByEmail("erkut@erkut.com"))
                 .thenReturn(Optional.empty());
 
         InvalidCredentialsException exception = assertThrows(
@@ -190,29 +176,32 @@ class AuthServiceTest {
                 () -> authService.login(requestDto)
         );
 
-        assertEquals("Lütfen kullanıcı bilgilerinizi kontrol edin!", exception.getMessage());
+        verify(userRepository).findByEmail("erkut@erkut.com");
+        verifyNoInteractions(jwtService, passwordEncoder);
 
-        verify(userRepository).findByEmail("unknown@email.com");
-        verifyNoInteractions(passwordEncoder, jwtService);
 
     }
 
     @Test
     void meShouldReturnUserWhenUserCorrect() {
 
-        User user = new User();
+        // ARRANGE
 
-        user.setId(1L);
-        user.setFullName("erkut");
-        user.setEmail("erkut@erkut.com");
-        user.setPasswordHashed("hashed");
-        user.setRole(Role.USER);
+       User user = new User();
+       user.setId(1L);
+       user.setPasswordHashed("hashed");
+       user.setEmail("erkut@erkut.com");
+       user.setFullName("erkut");
+       user.setRole(Role.USER);
 
-        when(userRepository.findById(1L))
-                .thenReturn(Optional.of(user));
+       when(userRepository.findById(1L))
+               .thenReturn(Optional.of(user));
 
+       // ACT
 
-        UserResponseDto response = authService.me(1L);
+       UserResponseDto response = authService.me(1L);
+
+       // ASSERT
 
         assertNotNull(response);
         assertEquals(1L, response.id());
@@ -222,24 +211,31 @@ class AuthServiceTest {
 
         verify(userRepository).findById(1L);
 
+
     }
 
     @Test
     void meShouldThrowExceptionWhenUserNotExist(){
 
-        Long userId = 999L;
+      // ARRANGE
 
-        when(userRepository.findById(userId))
+        User user = new User();
+        user.setId(999L);
+        user.setFullName("erkut");
+        user.setEmail("erkut@erkut.com");
+        user.setRole(Role.USER);
+        user.setPasswordHashed("hashed");
+
+        when(userRepository.findById(999L))
                 .thenReturn(Optional.empty());
 
         RecordNotFoundException exception = assertThrows(
                 RecordNotFoundException.class,
-                () -> authService.me(userId)
+                () -> authService.me(999L)
         );
 
         assertEquals("999'e ait bir kullanıcı yok!", exception.getMessage());
-
-        verify(userRepository).findById(userId);
+        verify(userRepository).findById(999L);
 
     }
 

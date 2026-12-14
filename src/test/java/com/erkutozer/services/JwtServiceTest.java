@@ -22,16 +22,15 @@ public class JwtServiceTest {
     void getExpirationInSecondsShouldReturnCorrectValue() {
 
         // ARRANGE
+
         JwtEncoder jwtEncoder = mock(JwtEncoder.class);
-        JwtService jwtService = new JwtService(jwtEncoder, 60);
+        JwtService jwtService = new JwtService(jwtEncoder, 60L);
 
-        // ACT
 
-        long expirationsInMinutes = jwtService.getExpirationInSeconds();
+        long expirationInSeconds = jwtService.getExpirationInSeconds();
 
-        // ASSERT
+        assertEquals(3600L, expirationInSeconds);
 
-        assertEquals(3600L, expirationsInMinutes);
     }
 
     @Test
@@ -41,19 +40,21 @@ public class JwtServiceTest {
 
         User user = new User();
         user.setId(1L);
-        user.setFullName("erkut");
-        user.setPasswordHashed("hashed");
         user.setEmail("erkut@erkut.com");
+        user.setPasswordHashed("hashed");
+        user.setFullName("erkut");
         user.setRole(Role.USER);
 
         JwtEncoder jwtEncoder = mock(JwtEncoder.class);
-        JwtService jwtService = new JwtService(jwtEncoder, 60);
+        JwtService jwtService = new JwtService(jwtEncoder, 60L);
         Jwt jwt = mock(Jwt.class);
 
         when(jwtEncoder.encode(any(JwtEncoderParameters.class)))
                 .thenReturn(jwt);
+
         when(jwt.getTokenValue())
                 .thenReturn("fake-token");
+
 
         // ACT
 
@@ -63,13 +64,11 @@ public class JwtServiceTest {
 
         assertNotNull(token);
         assertEquals("fake-token", token);
+
         verify(jwtEncoder).encode(any(JwtEncoderParameters.class));
 
+
     }
-
-
-
-
 
 
 }
